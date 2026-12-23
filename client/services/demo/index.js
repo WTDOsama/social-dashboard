@@ -2,10 +2,12 @@ import { storage } from '../storage.js';
 import { toCsv } from './csv.js';
 import { addDays, today } from './dates.js';
 import { filterPosts, overview } from './overview.js';
-import { providers } from './providers/index.js';
+import { enableYouTube, livePlatforms, providerFor, providers } from './providers/index.js';
 
 // Answers the same requests as the server, entirely in this browser.
 // Used when the site is hosted without a server, so visitors can still try it.
+enableYouTube(import.meta.env?.VITE_YOUTUBE_API_KEY);
+
 const KEY = 'demo-state';
 const LENGTH = { daily: 1, weekly: 7, monthly: 30, yearly: 365 };
 const id = () => Math.random().toString(36).slice(2);
@@ -17,7 +19,10 @@ const save = () => storage.set(KEY, JSON.stringify({ user: db.user, accounts: db
 const followers = () => db.accounts.reduce((n, a) => n + a.followers, 0);
 
 async function pull(account) {
-  const data = await providers[account.platform].fetch({ platform: account.platform, username: account.username, today: today() });
+  const data = await providerFor(account).fetch({ platform: account.platform, username: account.username, today: today() });
+  const username = data.username || account.username;
+  if (db.accounts.some((a) => a._id !== account._id && a.platform === account.platform && a.username === username)) fail(409, 'This channel is already connected.');
+  account.username = username;
   db.posts = db.posts.filter((p) => p.account._id !== account._id).concat(data.posts.map((p) => ({
     ...p, _id: `${account._id}:${p.externalId}`, platform: account.platform, engagementRate: engagement(p),
     account: { _id: account._id, username: account.username, source: account.source },
@@ -96,7 +101,7 @@ async function answer(call, { f, key, action, body }) {
       if (body.name) db.user.name = body.name;
       if (body.widgets) db.user.widgets = body.widgets;
       return { user: db.user };
-    case 'GET /accounts': return { accounts: db.accounts };
+    case 'GET /accounts': return { accounts: db.accounts, live: livePlatforms() };
     case 'POST /accounts': {
       if (action === 'sync') { const a = db.accounts.find((x) => x._id === key); if (a.source === 'live' || !db.snapshots.has(key)) await pull(a); a.lastSyncedAt = new Date().toISOString(); return { account: a }; }
       const provider = providers[body.platform];
@@ -151,8 +156,8 @@ export async function file(path) {
   const [route, search] = path.split('?');
   if (route === '/posts/export') {
     const posts = listPosts(Object.fromEntries(new URLSearchParams(search)));
-    return { name: 'posts.csv', text: toCsv(['published_at', 'platform', 'account', 'type', 'caption', 'likes', 'comments', 'shares', 'reach', 'impressions', 'engagement_rate_percent', 'url'],
-      posts.map((p) => [p.publishedAt.toISOString(), p.platform, p.account.username, p.type, p.caption, p.likes, p.comments, p.shares, p.reach, p.impressions, Number(p.engagementRate.toFixed(3)), p.permalink])) };
+    return { name: 'posts.csv', text: toCsv(['published_at', 'platform', 'account', 'type', 'caption', 'likes', 'comments', 'shares', 'views', 'reach', 'impressions', 'engagement_rate_percent', 'url'],
+      posts.map((p) => [p.publishedAt.toISOString(), p.platform, p.account.username, p.type, p.caption, p.likes, p.comments, p.shares, p.views, p.reach, p.impressions, Number(p.engagementRate.toFixed(3)), p.permalink])) };
   }
   const report = db.reports.find((r) => r._id === route.split('/')[2]) || fail(404, 'That report no longer exists.');
   const { series, totals, followers: people, range } = report.data;

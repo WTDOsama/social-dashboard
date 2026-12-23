@@ -5,6 +5,11 @@ import { api } from '../services/api.js';
 import { ago, num, PLATFORMS } from '../services/format.js';
 import { useApi } from '../services/useApi.js';
 
+const HELP = {
+  bluesky: 'Loads the real public profile and up to 300 recent posts. Follower history starts today.',
+  youtube: 'Loads your real channel and up to 300 recent videos. YouTube rounds subscriber counts, and subscriber history starts today.',
+};
+
 export default function Accounts() {
   const { data, error, reload } = useApi('/accounts');
   const [form, setForm] = useState({ platform: 'bluesky', username: '' });
@@ -22,7 +27,8 @@ export default function Accounts() {
     e.preventDefault();
     run('connect', async () => { await api('/accounts', { method: 'POST', body: form }); setForm({ ...form, username: '' }); });
   };
-  const live = form.platform === 'bluesky';
+  const isLive = (p) => (data?.live || ['bluesky']).includes(p);
+  const live = isLive(form.platform);
 
   return (
     <>
@@ -30,12 +36,12 @@ export default function Accounts() {
       <form className="connect" onSubmit={connect}>
         <Field label="Platform">{(id) => (
           <select id={id} value={form.platform} onChange={(e) => setForm({ ...form, platform: e.target.value })}>
-            {Object.entries(PLATFORMS).reverse().map(([k, v]) => <option key={k} value={k}>{v}{k === 'bluesky' ? '' : ' (sample data)'}</option>)}
+            {Object.entries(PLATFORMS).reverse().map(([k, v]) => <option key={k} value={k}>{v}{isLive(k) ? '' : ' (sample data)'}</option>)}
           </select>
         )}</Field>
-        <Field label="Username" placeholder={live ? 'name.bsky.social' : 'yourname'} autoCapitalize="none" autoCorrect="off" spellCheck={false} required value={form.username} onChange={(e) => setForm({ ...form, username: e.target.value })} />
+        <Field label={live && form.platform === 'youtube' ? 'Channel link or @handle' : 'Username'} placeholder={!live ? 'yourname' : form.platform === 'youtube' ? 'youtube.com/@yourname' : 'name.bsky.social'} autoCapitalize="none" autoCorrect="off" spellCheck={false} required value={form.username} onChange={(e) => setForm({ ...form, username: e.target.value })} />
         <button className="button primary" disabled={!!busy}>{busy === 'connect' ? 'Connecting…' : 'Connect account'}</button>
-        <p className="muted">{live ? 'Loads the real public profile and up to 300 recent posts. Follower history starts today.' : `${PLATFORMS[form.platform]} needs an approved developer app, so this account is filled with generated numbers.`}</p>
+        <p className="muted">{live ? HELP[form.platform] : `${PLATFORMS[form.platform]} isn’t linked to real data on this site, so this account is filled with generated numbers.`}</p>
         {failed?.at === 'connect' && <Message error={failed.error} />}
       </form>
 

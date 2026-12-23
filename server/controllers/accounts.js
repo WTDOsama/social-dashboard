@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import { HttpError } from '../middleware/errors.js';
 import { Account, PLATFORMS, Post, Snapshot } from '../models/index.js';
-import { providers } from '../services/providers/index.js';
+import { livePlatforms, providers } from '../services/providers/index.js';
 import { emit } from '../services/events.js';
 import { syncAccount } from '../services/sync.js';
 
@@ -12,7 +12,7 @@ const find = async (req) => {
 };
 
 export async function list(req, res) {
-  res.json({ accounts: await Account.find({ user: req.user._id }).sort('createdAt') });
+  res.json({ accounts: await Account.find({ user: req.user._id }).sort('createdAt'), live: livePlatforms() });
 }
 
 export async function connect(req, res) {
@@ -30,6 +30,8 @@ export async function connect(req, res) {
     await syncAccount(account, { quiet: true });
   } catch (e) {
     await remove(account);
+    // A channel ID and its @handle can turn out to be the same channel.
+    if (e.code === 11000) throw new HttpError(409, 'This channel is already connected.');
     throw e;
   }
   res.status(201).json({ account });

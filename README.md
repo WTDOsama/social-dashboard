@@ -23,7 +23,10 @@ Run the tests with `npm test`.
 | Platform | Data |
 | --- | --- |
 | Bluesky | Live, from the public API. No key needed. |
-| Instagram, TikTok, YouTube, X | Generated sample data, labelled as such in the app. |
+| YouTube | Live once you add a free YouTube Data API key. Sample data until then. |
+| Instagram, TikTok, X | Generated sample data, labelled as such in the app. |
+
+For YouTube, enable **YouTube Data API v3** in Google Cloud and create an API key. With the server, set `YOUTUBE_API_KEY`. For the browser-only demo, set `VITE_YOUTUBE_API_KEY` and restrict the key to your site, because visitors can see it. Shares, reach and impressions aren't public on YouTube.
 
 To make another platform live, copy the shape of `server/services/providers/bluesky.js` (`normalize` and `fetch`) and register it in `providers/index.js`. `services/http.js` already handles rate limits and retries.
 
@@ -61,6 +64,12 @@ All routes start with `/api`. Everything except register, login, config and heal
 | `GET /stream` | Live updates (server-sent events) |
 
 ## Deploy
+
+### Demo only, no accounts needed
+
+Import the repo in Vercel with `client` as the root directory and leave `VITE_API_URL` empty. The site then offers a demo that runs entirely in the visitor's browser. There is no registration or PDF export, and changes stay in that browser.
+
+### Full app
 
 1. **MongoDB Atlas:** create a cluster and copy its connection string.
 2. **Render:** create a Blueprint from this repo (`render.yaml`). Set `MONGODB_URI`, and set `CLIENT_ORIGIN` to your Vercel address.

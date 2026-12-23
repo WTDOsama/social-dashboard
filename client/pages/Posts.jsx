@@ -69,7 +69,7 @@ export default function Posts() {
                       <PostThumb post={p} />
                       <div>
                         <p dir="auto">{p.permalink ? <a href={p.permalink} target="_blank" rel="noreferrer">{p.caption || 'View post'}</a> : p.caption}</p>
-                        <span className="muted"><PlatformIcon name={p.platform} /> @{p.account?.username} · {TYPES[p.type]}</span>
+                        <span className="muted"><PlatformIcon name={p.platform} /> @{p.account?.username} · {TYPES[p.type]}{p.views != null && ` · ${num(p.views)} views`}</span>
                       </div>
                     </div>
                   </td>

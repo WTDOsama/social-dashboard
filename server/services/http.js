@@ -19,7 +19,7 @@ export async function getJson(url, { retries = 3, fetchImpl = fetch, baseDelay =
     const retryable = res.status === 429 || res.status >= 500;
     if (!retryable) {
       const body = await res.json().catch(() => ({}));
-      throw new ProviderError(body.message || `The platform answered with ${res.status}.`, res.status === 400 || res.status === 404 ? 404 : 502);
+      throw Object.assign(new ProviderError(body.message || `The platform answered with ${res.status}.`, res.status === 400 || res.status === 404 ? 404 : 502), { body });
     }
     const wait = Number(res.headers.get('retry-after')) * 1000 || baseDelay * 2 ** attempt;
     // Don't hold a request open for a long penalty; the next scheduled sync will pick it up.

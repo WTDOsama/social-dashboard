@@ -54,6 +54,7 @@ export const Post = model('Post', new Schema({
   likes: { type: Number, default: 0 },
   comments: { type: Number, default: 0 },
   shares: { type: Number, default: 0 },
+  views: { type: Number, default: null },
   // null when the platform's public API does not report it
   reach: { type: Number, default: null },
   impressions: { type: Number, default: null },

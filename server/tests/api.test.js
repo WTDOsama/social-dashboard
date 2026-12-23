@@ -39,6 +39,27 @@ before(async () => {
 });
 after(async () => { await mongoose.disconnect(); await mongo.stop(); });
 
+test('the in-browser demo matches the server', async () => {
+  const fs = await import('node:fs');
+  const demo = '../client/services/demo';
+  for (const f of ['dates.js', 'http.js', 'csv.js', 'providers/bluesky.js', 'providers/index.js', 'providers/sample.js', 'providers/youtube.js']) {
+    assert.equal(fs.readFileSync(`${demo}/${f}`, 'utf8'), fs.readFileSync(`services/${f}`, 'utf8'), `${f} differs from the server copy`);
+  }
+  const { handle } = await import('../../client/services/demo/index.js');
+  const dan = as(await signUp('dan'));
+  for (const platform of ['instagram', 'tiktok', 'youtube', 'x']) await dan.post('/api/accounts', { platform, username: 'claystudio' });
+  const tidy = (o) => { o.slots.sort((a, b) => a.day - b.day || a.hour - b.hour); return JSON.parse(JSON.stringify(o)); };
+  for (const q of ['', '&platform=tiktok', '&type=video&level=high', '&level=medium']) {
+    for (const days of [6, 29, 89, 364]) {
+      const url = `/analytics/overview?from=${addDays(today(), -days)}&to=${today()}${q}`;
+      assert.deepEqual(tidy(await handle(url)), tidy((await dan.get(`/api${url}`)).body), url);
+    }
+  }
+  const page = '/posts?sort=likes&page=2&q=kiln';
+  assert.deepEqual((await handle(page)).posts.map((p) => p.likes), (await dan.get(`/api${page}`)).body.posts.map((p) => p.likes));
+  for (const a of (await dan.get('/api/accounts')).body.accounts) await dan.del(`/api/accounts/${a._id}`);
+});
+
 test('auth: rejects bad input, duplicates, wrong passwords and object injection', async () => {
   const post = (u, b) => request(app).post(`/api/auth/${u}`).send(b);
   assert.equal((await post('register', { name: 'x', email: 'nope', password: 'long-enough' })).status, 400);
@@ -182,4 +203,62 @@ test('Bluesky posts are mapped, CSV cells are made safe', () => {
   }, 'a.bsky.social', 100);
   assert.deepEqual([p.type, p.imageUrl, p.shares, p.reach, p.hashtags], ['carousel', 't', 3, null, ['clay', 'مرحبا']]);
   assert.equal(toCsv(['a'], [['=1+1'], ['x,"y"'], [-5]]), '\ufeffa\r\n\'=1+1\r\n"x,""y"""\r\n-5\r\n');
+});
+
+test('YouTube: links are understood, videos are mapped, key problems are explained', async () => {
+  const { createYouTube } = await import('../services/providers/youtube.js');
+  const id = `UC${'a'.repeat(22)}`;
+  const json = (body, status = 200) => new Response(JSON.stringify(body), { status });
+  const urls = [];
+  const video = (n, extra) => ({ id: `v${n}`, snippet: { title: `Video ${n} #Clay`, description: '#مرحبا', publishedAt: '2026-05-01T10:00:00Z', liveBroadcastContent: 'none', thumbnails: { medium: { url: 'm' } }, ...extra }, statistics: { viewCount: '900', likeCount: '50' } });
+  let hidden = false;
+  const fetchImpl = async (url) => {
+    urls.push(url);
+    if (url.includes('/channels')) return json({ items: [{ snippet: { title: 'Clay', customUrl: '@ClayTV' }, statistics: { subscriberCount: '1230', hiddenSubscriberCount: hidden }, contentDetails: { relatedPlaylists: { uploads: 'UU1' } } }] });
+    if (url.includes('/playlistItems')) return json(url.includes('pageToken=p2') ? { items: [{ contentDetails: { videoId: 'v2' } }] } : { nextPageToken: 'p2', items: [{ contentDetails: { videoId: 'v1' } }] });
+    return json({ items: [url.includes('id=v1') ? video(1) : video(2, { liveBroadcastContent: 'upcoming' })] });
+  };
+  const yt = createYouTube('secret', { fetchImpl });
+  for (const s of ['@ClayTV', 'claytv', 'https://www.youtube.com/@ClayTV/videos?x=1', 'https://m.youtube.com/c/ClayTV']) assert.equal(yt.normalize(s), 'claytv');
+  assert.equal(yt.normalize(`https://youtube.com/channel/${id}`), id);
+  assert.equal(yt.normalize('https://www.youtube.com/@%D9%82%D9%86%D8%A7%D8%A9'), 'قناة');
+  assert.throws(() => yt.normalize('https://www.youtube.com/watch?v=abc'), { status: 400 });
+  const data = await yt.fetch({ username: id, today: '2026-05-02' });
+  assert.ok(urls[0].includes(`id=${id}`));
+  assert.deepEqual([data.username, data.followers, data.posts.length], ['claytv', 1230, 1]);
+  const [p] = data.posts;
+  assert.deepEqual([p.views, p.likes, p.comments, p.shares, p.hashtags], [900, 50, 0, null, ['clay', 'مرحبا']]);
+  hidden = true;
+  assert.deepEqual((await yt.fetch({ username: 'claytv', today: '2026-05-02' })).snapshots, []);
+  const bad = (status, body) => createYouTube('secret', { fetchImpl: async () => json(body, status) }).fetch({ username: 'a', today: '2026-05-02' });
+  await assert.rejects(bad(400, { error: { message: 'API key not valid.' } }), /key is not valid/);
+  await assert.rejects(bad(403, { error: { errors: [{ reason: 'quotaExceeded' }] } }), /daily limit/);
+  await assert.rejects(bad(403, { error: { details: [{ reason: 'API_KEY_HTTP_REFERRER_BLOCKED' }] } }), /blocked this YouTube key/);
+  await assert.rejects(bad(200, {}), { status: 404 });
+});
+
+test('YouTube: a live account and older sample accounts sync side by side, end to end', async () => {
+  const eve = as(await signUp('eve'));
+  await eve.post('/api/accounts', { platform: 'youtube', username: 'oldsample' });
+  const original = providers.youtube;
+  const { createYouTube } = await import('../services/providers/youtube.js');
+  const recent = new Date(Date.now() - 86400000).toISOString();
+  providers.youtube = createYouTube('k', { fetchImpl: async (url) => new Response(JSON.stringify(
+    url.includes('/channels') ? { items: [{ snippet: { title: 'Me', customUrl: '@me' }, statistics: { subscriberCount: '200' }, contentDetails: { relatedPlaylists: { uploads: 'UU' } } }] }
+      : url.includes('/playlistItems') ? { items: [{ contentDetails: { videoId: 'x' } }] }
+        : { items: [{ id: 'x', snippet: { title: 'Hi', publishedAt: recent, thumbnails: {} }, statistics: { viewCount: '40', likeCount: '9', commentCount: '1' } }] },
+  )) });
+  assert.equal((await eve.post('/api/accounts', { platform: 'youtube', username: 'https://youtube.com/@Me' })).status, 201);
+  assert.equal((await eve.post('/api/accounts', { platform: 'youtube', username: `UC${'b'.repeat(22)}` })).status, 409);
+  const { accounts, live } = (await eve.get('/api/accounts')).body;
+  assert.deepEqual([accounts.map((a) => a.source), live.includes('youtube')], [['sample', 'live'], true]);
+  for (const a of accounts) assert.equal((await eve.post(`/api/accounts/${a._id}/sync`)).status, 200);
+  const post = (await eve.get('/api/posts?q=Hi&limit=50')).body.posts.find((p) => p.caption === 'Hi');
+  assert.deepEqual([post.views, post.shares, post.engagementRate], [40, null, 5]);
+  assert.equal((await eve.del(`/api/accounts/${accounts[0]._id}`)).status, 204);
+  assert.equal((await eve.get('/api/analytics/overview')).body.totals.engagement, 5);
+  const { report } = (await eve.post('/api/reports', { period: 'weekly' })).body;
+  assert.equal((await eve.get(`/api/reports/${report._id}/pdf`)).status, 200);
+  providers.youtube = original;
+  assert.equal((await eve.post(`/api/accounts/${accounts[1]._id}/sync`)).status, 503);
 });

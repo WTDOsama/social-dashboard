@@ -2,7 +2,7 @@ import { Account, Post, Snapshot } from '../models/index.js';
 import { today } from './dates.js';
 import { emit } from './events.js';
 import { notify } from './notify.js';
-import { providers } from './providers/index.js';
+import { providerFor } from './providers/index.js';
 
 export const engagementOf = (p) => (p.followersAtPost ? ((p.likes + p.comments + p.shares) / p.followersAtPost) * 100 : 0);
 const running = new Map();
@@ -20,7 +20,7 @@ async function run(account, { quiet = false } = {}) {
   try {
     const last = await Snapshot.findOne({ account: _id }).sort('-date').lean();
     const before = account.lastSyncedAt ? await commentCount(_id) : null;
-    const data = await providers[platform].fetch({ platform, username, today: today(), last, since: account.lastSyncedAt });
+    const data = await providerFor(account).fetch({ platform, username, today: today(), last, since: account.lastSyncedAt });
 
     if (data.posts.length) {
       const known = new Map((await Post.find({ account: _id }, 'externalId followersAtPost').lean()).map((p) => [p.externalId, p.followersAtPost]));
@@ -41,8 +41,9 @@ async function run(account, { quiet = false } = {}) {
       })));
     }
 
-    const gained = account.lastSyncedAt ? data.followers - account.followers : 0;
+    const gained = account.lastSyncedAt && data.followers !== null ? data.followers - account.followers : 0;
     Object.assign(account, {
+      username: data.username || username,
       displayName: data.displayName, followers: data.followers, following: data.following,
       status: 'ok', lastError: undefined, lastSyncedAt: new Date(),
     });

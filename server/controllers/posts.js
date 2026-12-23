@@ -32,7 +32,7 @@ export async function exportCsv(req, res) {
   const f = query.parse(req.query);
   const posts = await Post.find(postMatch(req.user._id, f)).sort(sortOf(f)).limit(10000).populate('account', 'username').lean();
   res.attachment('posts.csv').type('text/csv').send(toCsv(
-    ['published_at', 'platform', 'account', 'type', 'caption', 'likes', 'comments', 'shares', 'reach', 'impressions', 'engagement_rate_percent', 'url'],
-    posts.map((p) => [p.publishedAt.toISOString(), p.platform, p.account?.username, p.type, p.caption, p.likes, p.comments, p.shares, p.reach, p.impressions, Number(p.engagementRate.toFixed(3)), p.permalink]),
+    ['published_at', 'platform', 'account', 'type', 'caption', 'likes', 'comments', 'shares', 'views', 'reach', 'impressions', 'engagement_rate_percent', 'url'],
+    posts.map((p) => [p.publishedAt.toISOString(), p.platform, p.account?.username, p.type, p.caption, p.likes, p.comments, p.shares, p.views, p.reach, p.impressions, Number(p.engagementRate.toFixed(3)), p.permalink]),
   ));
 }
