@@ -1,7 +1,7 @@
 import { Trash2 } from 'lucide-react';
 import { useState } from 'react';
 import { Empty, LoadError, Message, Segmented, Select } from '../components/ui.jsx';
-import { api, download } from '../services/api.js';
+import { api, browserDemo, download } from '../services/api.js';
 import { compact, longDate, pct, PLATFORMS, signed } from '../services/format.js';
 import { useApi } from '../services/useApi.js';
 
@@ -33,7 +33,7 @@ export default function Reports() {
       </div>
       <Message error={failed} />
       {error && !data && <LoadError error={error} retry={reload} />}
-      {data?.reports.length === 0 && <Empty title="No reports yet"><p>Create one above, then download it as a PDF or CSV.</p></Empty>}
+      {data?.reports.length === 0 && <Empty title="No reports yet"><p>Create one above, then download it.</p></Empty>}
       <ul className="reports">
         {data?.reports.map((r) => {
           const t = r.data.totals;
@@ -47,7 +47,7 @@ export default function Reports() {
                 <div><dt>New followers</dt><dd>{signed(t.growth)}</dd></div>
               </dl>
               <div className="row">
-                {['pdf', 'csv'].map((f) => <button key={f} className="button" disabled={busy} aria-label={`Download ${PERIODS[r.period].toLowerCase()} report as ${f.toUpperCase()}`} onClick={() => run(() => download(`/reports/${r._id}/${f}`, `report.${f}`))}>{f.toUpperCase()}</button>)}
+                {(browserDemo.on() ? ['csv'] : ['pdf', 'csv']).map((f) => <button key={f} className="button" disabled={busy} aria-label={`Download ${PERIODS[r.period].toLowerCase()} report as ${f.toUpperCase()}`} onClick={() => run(() => download(`/reports/${r._id}/${f}`, `report.${f}`))}>{f.toUpperCase()}</button>)}
                 <button className="icon-button" aria-label="Delete report" onClick={() => run(async () => { await api(`/reports/${r._id}`, { method: 'DELETE' }); await reload(); })}><Trash2 size={17} /></button>
               </div>
             </li>

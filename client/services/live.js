@@ -1,5 +1,5 @@
 import { useEffect } from 'react';
-import { request } from './api.js';
+import { browserDemo, request } from './api.js';
 
 const bus = new EventTarget();
 export const announce = (name) => bus.dispatchEvent(new Event(name));
@@ -15,6 +15,14 @@ export function useLive(name, fn) {
 /** Keeps one server-sent-events connection open. Uses fetch because EventSource can't send the login token. */
 export function useLiveConnection() {
   useEffect(() => {
+    if (browserDemo.on()) {
+      const timer = setInterval(async () => {
+        await (await browserDemo.load()).tick();
+        announce('data');
+        announce('notification');
+      }, 12000);
+      return () => clearInterval(timer);
+    }
     const abort = new AbortController();
     let retry; let delay = 1000;
     async function connect() {
