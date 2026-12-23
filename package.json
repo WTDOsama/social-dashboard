@@ -1,0 +1,9 @@
+{
+  "name": "social-dashboard",
+  "private": true,
+  "scripts": {
+    "setup": "npm ci --prefix server && npm ci --prefix client",
+    "start": "npm run build --prefix client && npm start --prefix server",
+    "test": "npm test --prefix server"
+  }
+}
